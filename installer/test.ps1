@@ -44,23 +44,28 @@ function Install-App([string]$Log) {
     Assert ((Get-Service apfs-mount).Status -eq 'Running') 'Dienst läuft'
 }
 
-# Virtuelle Platte mit GPT und einer APFS-Partition, wie ein Mac sie anlegt
+# Virtuelle Platte aus einem Test-Image. Enthält das Image schon eine
+# Partitionstabelle vom Mac, füllt es die ganze Platte. Sonst kommt es in eine
+# eigene APFS-Partition.
 function New-ApfsDisk([string]$Name, [string]$Image) {
     $vhd = Join-Path $WorkDir "$Name.vhd"
-    "create vdisk file=`"$vhd`" maximum=32 type=fixed" | diskpart | Out-Null
-    $number = (Mount-DiskImage $vhd -NoDriveLetter -PassThru | Get-DiskImage).Number
-    Initialize-Disk $number -PartitionStyle GPT
-    $partition = New-Partition $number -Size 8MB -GptType '{7c3457ef-0000-11aa-aa11-00306543ecac}'
     $data = [IO.File]::ReadAllBytes((Join-Path $images $Image))
-    $data += New-Object byte[] ((512 - $data.Length % 512) % 512)
+    $wholeDisk = [Text.Encoding]::ASCII.GetString($data, 512, 8) -eq 'EFI PART'
+    $size = if ($wholeDisk) { $data.Length / 1MB } else { 32 }
+    "create vdisk file=`"$vhd`" maximum=$size type=fixed" | diskpart | Out-Null
+    $number = (Mount-DiskImage $vhd -NoDriveLetter -PassThru | Get-DiskImage).Number
+    $offset = 0
+    if (-not $wholeDisk) {
+        Initialize-Disk $number -PartitionStyle GPT
+        $offset = (New-Partition $number -Size 8MB -GptType '{7c3457ef-0000-11aa-aa11-00306543ecac}').Offset
+    }
     $disk = [IO.File]::Open("\\.\PhysicalDrive$number", 'Open', 'ReadWrite', 'ReadWrite')
-    [void]$disk.Seek($partition.Offset, 'Begin')
+    [void]$disk.Seek($offset, 'Begin')
     $disk.Write($data, 0, $data.Length)
     $disk.Dispose()
     Dismount-DiskImage $vhd | Out-Null
     $vhd
 }
-
 # Frische Installation
 $fresh = -not (Test-Path "${env:ProgramFiles(x86)}\WinFsp")
 Assert (-not (Get-Service apfs-mount -ErrorAction Ignore)) 'Dienst fehlt vor der Installation'
