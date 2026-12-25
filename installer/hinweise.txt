@@ -1,0 +1,16 @@
+﻿apfs-mount zeigt APFS-Festplatten vom Mac als Laufwerk im Explorer an.
+
+Das Setup installiert
+
+  - apfs-mount als Windows-Dienst. Er startet mit Windows und bindet
+    APFS-Platten ein, sobald sie angesteckt werden.
+  - den Treiber WinFsp, falls er noch fehlt.
+
+Die Platten werden nur gelesen, nie beschrieben.
+
+Bietet Windows an, eine Mac-Platte zu initialisieren oder zu formatieren,
+bitte ablehnen: Das würde die Daten löschen.
+
+
+Benutzt WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos
+https://github.com/winfsp/winfsp (GPLv3 mit Ausnahme für freie Software)

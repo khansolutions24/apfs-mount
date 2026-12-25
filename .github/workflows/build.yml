@@ -1,0 +1,69 @@
+name: Build
+
+# Baut das Setup, installiert es auf einem frischen Windows und prüft es dort.
+# Bei einem Tag wie v0.2.0 entsteht daraus ein Release.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup bauen
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          $inno = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $inno)) { choco install innosetup --no-progress -y }
+          ./installer/build.ps1
+
+      - name: Setup prüfen
+        shell: powershell
+        run: ./installer/test.ps1 -Setup (Get-Item installer/out/*-setup.exe).FullName -WorkDir "$env:RUNNER_TEMP\apfs-mount-test"
+
+      # Danach ist WinFsp installiert, das die Laufwerkstests brauchen.
+      - name: Tests
+        run: cargo test --release --locked
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup
+          path: |
+            installer/out/*-setup.exe
+            installer/out/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: protokolle
+          path: ${{ runner.temp }}/apfs-mount-test/*.log
+
+  release:
+    needs: setup
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+          path: dist
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sed "s|{REPO}|$GITHUB_REPOSITORY|g" "docs/release-$GITHUB_REF_NAME.md" > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/*-setup.exe dist/SHA256SUMS.txt \
+            --title "apfs-mount ${GITHUB_REF_NAME#v}" --notes-file notes.md

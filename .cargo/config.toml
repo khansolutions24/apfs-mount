@@ -1,0 +1,3 @@
+# Die C-Laufzeit fest einbauen, damit das Programm auf jedem PC startet.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

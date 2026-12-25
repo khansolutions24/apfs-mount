@@ -1,0 +1,58 @@
+[package]
+name = "apfs-mount"
+version = "0.2.0"
+edition = "2024"
+description = "Bindet APFS-Festplatten vom Mac unter Windows als Laufwerk ein (nur lesend)"
+license = "MIT"
+
+[lib]
+name = "apfs_mount"
+path = "src/lib.rs"
+
+[[bin]]
+name = "apfs-mount"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.6", features = ["derive"] }
+unicode-normalization = "0.1"
+# Transparente Kompression (decmpfs)
+flate2 = "1.1"
+ferrosys-lzfse = "0.10"
+# FileVault / "APFS (verschlüsselt)"
+aes = "0.9"
+aes-kw = "0.3"
+xts-mode = "0.6"
+pbkdf2 = { version = "0.13", features = ["hmac"] }
+sha2 = "0.11"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_Environment",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Pipes",
+    "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Services",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# Zwei fremde APFS-Implementierungen, die nur in den Tests Images erzeugen.
+# So prüft der Leser hier nicht bloß seine eigenen Annahmen.
+[dev-dependencies]
+hadris-apfs = { version = "=3.0.0-rc.5", features = ["write"] }
+hadris-storage = "=3.0.0-rc.5"
+atlas-apfs = { version = "=26.2.0-a", features = ["test-util"] }
+lzfse_rust = "0.2"
+
+[profile.release]
+lto = "thin"
