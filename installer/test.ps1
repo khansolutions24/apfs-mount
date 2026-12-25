@@ -81,8 +81,21 @@ Wait-Until { Get-Root 'apfs_test' } 'Platte erscheint nach dem Anstecken'
 $drive = Get-Root 'apfs_test'
 Assert ((Get-Content "${drive}passwords.txt" -TotalCount 1) -eq 'place,user,password') 'Datei ist lesbar'
 Assert ((Get-Content "${drive}a_link" -Raw).Length -gt 0) 'Symlink führt zur Datei'
-$denied = try { Set-Content "${drive}neu.txt" 'x' -ErrorAction Stop; $false } catch { $true }
-Assert $denied 'Schreiben ist nicht möglich'
+# Das Skript läuft mit Adminrechten, auch sie dürfen nichts ändern.
+$changes = [ordered]@{
+    'Anlegen'      = { [IO.File]::WriteAllText("${drive}neu.txt", 'x') }
+    'Überschreiben' = { [IO.File]::WriteAllText("${drive}passwords.txt", 'x') }
+    'Anhängen'     = { [IO.File]::AppendAllText("${drive}passwords.txt", 'x') }
+    'Umbenennen'   = { [IO.File]::Move("${drive}passwords.txt", "${drive}anders.txt") }
+    'Löschen'      = { [IO.File]::Delete("${drive}passwords.txt") }
+    'Attribute'    = { [IO.File]::SetAttributes("${drive}passwords.txt", 'Hidden') }
+    'Ordner'       = { [void][IO.Directory]::CreateDirectory("${drive}neu") }
+}
+foreach ($change in $changes.GetEnumerator()) {
+    $denied = try { & $change.Value; $false } catch { $true }
+    Assert $denied "$($change.Key) ist nicht möglich"
+}
+Assert ((Get-Content "${drive}passwords.txt" -TotalCount 1) -eq 'place,user,password') 'Datei ist danach unverändert'
 Dismount-DiskImage $plain | Out-Null
 Wait-Until { -not (Test-Path $drive) } 'Laufwerk verschwindet nach dem Abziehen'
 

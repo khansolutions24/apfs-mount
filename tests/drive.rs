@@ -136,6 +136,8 @@ fn nothing_can_be_written() {
     assert!(File::create(drive.root.join("neu")).is_err());
     assert!(File::create(&file).is_err());
     assert!(OpenOptions::new().append(true).open(&file).is_err());
+    assert!(OpenOptions::new().write(true).open(&file).is_err());
+    assert!(OpenOptions::new().read(true).write(true).open(&file).is_err());
     assert!(fs::remove_file(&file).is_err());
     assert!(fs::rename(&file, drive.root.join("anders")).is_err());
     assert!(fs::create_dir(drive.root.join("neu")).is_err());

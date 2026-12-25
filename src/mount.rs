@@ -10,8 +10,9 @@ use windows_sys::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_NORMAL,
-    FILE_ATTRIBUTE_REPARSE_POINT, GetLogicalDrives,
+    DELETE, FILE_APPEND_DATA, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_HIDDEN,
+    FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_REPARSE_POINT, FILE_DELETE_CHILD, FILE_WRITE_ATTRIBUTES,
+    FILE_WRITE_DATA, FILE_WRITE_EA, GetLogicalDrives,
 };
 use windows_sys::Win32::System::Registry::{
     HKEY_USERS, KEY_READ, RegCloseKey, RegEnumKeyExW, RegOpenKeyExW,
@@ -25,8 +26,19 @@ use crate::winfsp::{
 
 const REPARSE_TAG_SYMLINK: u32 = 0xA000_000C;
 
-/// Jeder darf lesen und ausführen. Schreiben verhindert schon das Volume.
-const SECURITY: &str = "O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x1200a9;;;WD)";
+/// Jeder darf lesen und ausführen, auch Administratoren nicht mehr als das.
+const SECURITY: &str = "O:BAG:BAD:P(A;;0x1200a9;;;WD)";
+
+/// Zugriffsrechte, mit denen sich etwas ändern ließe: Daten, Attribute und
+/// Einträge schreiben sowie löschen. Wer sie trotz [`SECURITY`] bekommt (etwa
+/// Sicherungsprogramme), wird beim Öffnen abgewiesen. Sonst landeten Änderungen
+/// im Cache von Windows und gingen dort unbemerkt verloren.
+const CHANGING_ACCESS: u32 = FILE_WRITE_DATA
+    | FILE_APPEND_DATA
+    | FILE_WRITE_EA
+    | FILE_DELETE_CHILD
+    | FILE_WRITE_ATTRIBUTES
+    | DELETE;
 
 const DOT: &[u16] = &[b'.' as u16];
 const DOTDOT: &[u16] = &[b'.' as u16; 2];
@@ -561,11 +573,14 @@ unsafe extern "C" fn open(
     fs: *mut FileSystem,
     name: *const u16,
     _options: u32,
-    _access: u32,
+    access: u32,
     handle: *mut *mut c_void,
     info: *mut FileInfo,
 ) -> NtStatus {
     reply(|| {
+        if access & CHANGING_ACCESS != 0 {
+            return Err(Status(status::MEDIA_WRITE_PROTECTED));
+        }
         let ctx = unsafe { context(fs) };
         let asked = unsafe { text(name) };
         let mut real = Vec::new();
